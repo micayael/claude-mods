@@ -193,3 +193,31 @@ test('nombra el worktree solo fuera del checkout principal', async ($, on) => {
   expect(await band.find({ type: 'Text', text: /wt tablero$/ })).toBeTruthy()
   await band.unmount()
 })
+
+test('la rama sigue la carpeta del shell, no solo la de inicio', async ($, on) => {
+  let shell = '/repo'
+  on('command.register', () => ({ value: { command: 'tablero' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('store.get', () => ({ value: undefined }))
+  on('session.usage', () => ({ value: USAGE }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.cwd', () => ({ value: shell }))
+  on('classic.CwdChanged', () => ({}))
+  on('clock.now', () => ({ value: Date.parse('2026-11-08T12:00:00Z') }))
+  on('vcs.detect', (_, e) => e.path.startsWith('/repo/.wt/')
+    ? { vcs: 'git', root: '/repo/.wt/otra', mainRoot: '/repo', revision: 'b', branch: 'otra', defaultBranch: 'master', remote: null }
+    : { vcs: 'git', root: '/repo', mainRoot: '/repo', revision: 'a', branch: 'master', defaultBranch: 'master', remote: null })
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  await new Promise(r => setTimeout(r, 20))
+  const b1 = await $.ui.mount({ plugin: 'tablero', component: 'AbovePrompt', props: {}, surface: 'desktop' })
+  expect(await b1.find({ type: 'Text', text: /⎇ master/ })).toBeTruthy()
+  await b1.unmount()
+
+  shell = '/repo/.wt/otra'
+  await $.classic.CwdChanged({ old_cwd: '/repo', new_cwd: shell } as never)
+  await new Promise(r => setTimeout(r, 20))
+  const b2 = await $.ui.mount({ plugin: 'tablero', component: 'AbovePrompt', props: {}, surface: 'desktop' })
+  expect(await b2.find({ type: 'Text', text: /⎇ otra/ })).toBeTruthy()
+  expect(await b2.find({ type: 'Text', text: /wt otra$/ })).toBeTruthy()
+  await b2.unmount()
+})

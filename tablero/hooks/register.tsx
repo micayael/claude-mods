@@ -123,9 +123,10 @@ async function touch($: EngineInterface, id: string, fn: (a: Agent) => Agent) {
   })
 }
 
-// Rama del repo donde corre la sesión; si está desprendida, el commit corto.
+// Rama del repo donde está parado el shell (sigue los cd); si está desprendida, el commit corto.
 async function refreshBranch($: EngineInterface) {
-  const copy = await $.vcs.detect({ path: '.' }).catch(() => null)
+  const here = await $.session.cwd().catch(() => '.')
+  const copy = await $.vcs.detect({ path: here }).catch(() => null)
   const name = copy ? (copy.branch ?? copy.revision?.slice(0, 7) ?? null) : null
   if ((await read($, branch)) !== name) await update($, branch, () => name)
   // El worktree solo se nombra cuando no es el checkout principal del repo.
@@ -146,6 +147,12 @@ export const register: Register = on => {
       void $.clock.now().then(t => update($, tick, () => t))
       void refreshBranch($)
     })
+    return next(e)
+  })
+
+  // Un cd del shell puede pasar a otro worktree o rama: se vuelve a mirar en el acto.
+  on('classic.CwdChanged', async ($, e, next) => {
+    void refreshBranch($)
     return next(e)
   })
 
