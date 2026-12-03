@@ -38,6 +38,7 @@ declare module 'claude-code' {
       tick: number
       main: Shaped<Main | null>
       branch: Shaped<string | null>
+      worktree: Shaped<string | null>
     }
   }
 }

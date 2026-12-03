@@ -17,6 +17,7 @@ const cacheAt = atom({ plugin: 'tablero', key: 'cacheAt' } as const, null, { sha
 const tick = atom({ plugin: 'tablero', key: 'tick' } as const, 0)
 const main = atom({ plugin: 'tablero', key: 'main' } as const, null as Main | null, { shape: 'main-1' })
 const branch = atom({ plugin: 'tablero', key: 'branch' } as const, null as string | null, { shape: 'branch-1' })
+const worktree = atom({ plugin: 'tablero', key: 'worktree' } as const, null as string | null, { shape: 'worktree-1' })
 const agents = atom({ plugin: 'tablero', key: 'agents' } as const, [], { shape: 'agents-2' })
 
 const toUsage = (u: Pick<SessionUsage, 'context' | 'rateLimits' | 'cost'>): Usage => ({
@@ -127,6 +128,9 @@ async function refreshBranch($: EngineInterface) {
   const copy = await $.vcs.detect({ path: '.' }).catch(() => null)
   const name = copy ? (copy.branch ?? copy.revision?.slice(0, 7) ?? null) : null
   if ((await read($, branch)) !== name) await update($, branch, () => name)
+  // El worktree solo se nombra cuando no es el checkout principal del repo.
+  const wt = copy && copy.root !== copy.mainRoot ? (copy.root.split('/').filter(Boolean).pop() ?? null) : null
+  if ((await read($, worktree)) !== wt) await update($, worktree, () => wt)
 }
 
 export const register: Register = on => {
@@ -240,6 +244,7 @@ export const register: Register = on => {
     const m = await read($, main)
     const five = u.limits.find(l => l.kind === 'five_hour')
     const br = await read($, branch)
+    const wt = await read($, worktree)
 
     // Lo que dibujan los mods de abajo (resumen, por ejemplo) va debajo de esta línea.
     const below = await next(e)
@@ -249,6 +254,7 @@ export const register: Register = on => {
         <Box>
           <Text bold>{m ? modelLabel(m.model, m.effort) : ''}</Text>
           {br && <Text color={BRANCH}>{m ? '   ' : ''}⎇ {br}</Text>}
+          {wt && <Text dimColor> · wt {wt}</Text>}
         </Box>
         <Box>
           <Text color={HUE.session}>ctx </Text>
