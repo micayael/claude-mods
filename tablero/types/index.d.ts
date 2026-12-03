@@ -37,6 +37,7 @@ declare module 'claude-code' {
       cacheAt: Shaped<number | null>
       tick: number
       main: Shaped<Main | null>
+      branch: Shaped<string | null>
     }
   }
 }

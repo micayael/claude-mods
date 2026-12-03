@@ -11,10 +11,12 @@ const cache = atom({ plugin: 'tablero', key: 'cache' } as const, { read: 0, writ
 // Claude Code usa caché de 1 h con suscripción; en exceso de uso baja a 5 min.
 // Largo de la barra de contexto en la línea de arriba del prompt.
 const BAND_BAR = 16
+const BRANCH = '#fb923c'
 const CACHE_TTL_MS = 60 * 60_000
 const cacheAt = atom({ plugin: 'tablero', key: 'cacheAt' } as const, null, { shape: 'cacheAt-1' })
 const tick = atom({ plugin: 'tablero', key: 'tick' } as const, 0)
 const main = atom({ plugin: 'tablero', key: 'main' } as const, null as Main | null, { shape: 'main-1' })
+const branch = atom({ plugin: 'tablero', key: 'branch' } as const, null as string | null, { shape: 'branch-1' })
 const agents = atom({ plugin: 'tablero', key: 'agents' } as const, [], { shape: 'agents-2' })
 
 const toUsage = (u: Pick<SessionUsage, 'context' | 'rateLimits' | 'cost'>): Usage => ({
@@ -120,6 +122,13 @@ async function touch($: EngineInterface, id: string, fn: (a: Agent) => Agent) {
   })
 }
 
+// Rama del repo donde corre la sesión; si está desprendida, el commit corto.
+async function refreshBranch($: EngineInterface) {
+  const copy = await $.vcs.detect({ path: '.' }).catch(() => null)
+  const name = copy ? (copy.branch ?? copy.revision?.slice(0, 7) ?? null) : null
+  if ((await read($, branch)) !== name) await update($, branch, () => name)
+}
+
 export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
@@ -128,7 +137,11 @@ export const register: Register = on => {
     if ((await $.store.get('paneHidden').catch(() => false)) !== true) void $.ui.open({ id: PANE, title: TITLE, backgroundColor: 'transparent' })
     void refresh($)
     void seedMain($)
-    $.clock.every(5_000, () => void $.clock.now().then(t => update($, tick, () => t)))
+    void refreshBranch($)
+    $.clock.every(5_000, () => {
+      void $.clock.now().then(t => update($, tick, () => t))
+      void refreshBranch($)
+    })
     return next(e)
   })
 
@@ -226,13 +239,17 @@ export const register: Register = on => {
     const running = list.filter(a => !a.isDone).length
     const m = await read($, main)
     const five = u.limits.find(l => l.kind === 'five_hour')
+    const br = await read($, branch)
 
     // Lo que dibujan los mods de abajo (resumen, por ejemplo) va debajo de esta línea.
     const below = await next(e)
     return (
       <Box flexDirection="column">
       <Box justifyContent="space-between">
-        <Text bold>{m ? modelLabel(m.model, m.effort) : ''}</Text>
+        <Box>
+          <Text bold>{m ? modelLabel(m.model, m.effort) : ''}</Text>
+          {br && <Text color={BRANCH}>{m ? '   ' : ''}⎇ {br}</Text>}
+        </Box>
         <Box>
           <Text color={HUE.session}>ctx </Text>
           <Text color={tone(u.percent)}>{'━'.repeat(filled(u.percent, BAND_BAR))}</Text>

@@ -164,8 +164,12 @@ test('la línea deja ver lo que dibujan los mods de abajo', async ($, on) => {
     const { Text } = $.ui.resolve(e)
     return <Text>banda de resumen</Text>
   })
+  on('vcs.detect', () => ({ vcs: 'git', root: '/', mainRoot: '/', revision: 'abc1234def', branch: 'feature/x', defaultBranch: 'main', remote: null }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  // La rama se consulta en segundo plano al arrancar.
+  await new Promise(r => setTimeout(r, 20))
   const band = await $.ui.mount({ plugin: 'tablero', component: 'AbovePrompt', props: {}, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /⎇ feature\/x/ })).toBeTruthy()
   expect(await band.find({ type: 'Text', text: /banda de resumen/ })).toBeTruthy()
   expect(await band.find({ type: 'Text', text: /^23%$/ })).toBeTruthy()
   expect(await band.find({ type: 'Text', text: /sem|caché/ })).toBeFalsy()
